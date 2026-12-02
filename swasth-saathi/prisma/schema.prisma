@@ -1,0 +1,484 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Profile {
+  userId             String                   @id
+  displayName        String                   @default("")
+  role               String                   @default("patient")
+  hospitalId         String?
+  emergencyContact   String?
+  preferredLanguage  String                   @default("en")
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  hospital           Hospital?                @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  savedSchemes       SavedScheme[]
+  reports            Report[]
+  shareTokens        ReportShareToken[]       @relation("ShareOwner")
+  reportBundleTokens ReportBundleShareToken[]
+  appointments       Appointment[]            @relation("AppointmentPatient")
+  bedRequests        BedRequest[]
+  invoices           Invoice[]                @relation("InvoicePatient")
+  bedAudits          BedInventoryAudit[]      @relation("BedAuditActor")
+  emergencyProfile   EmergencyProfile?
+  emergencyContacts  EmergencyContact[]
+  sosEvents          SosEvent[]
+  emergencyCards     EmergencyCardToken[]
+}
+
+model Scheme {
+  id                 String        @id
+  name               String
+  category           String        @default("health")
+  state              String        @default("All India")
+  minAge             Int?
+  maxAge             Int?
+  incomeLimit        Decimal?
+  disabilityRequired String[]      @default([])
+  benefits           String        @default("")
+  documents          String[]      @default([])
+  applyUrl           String?
+  sourceUrl          String?
+  updatedAt          DateTime      @updatedAt
+  savedBy            SavedScheme[]
+}
+
+model SavedScheme {
+  userId    String
+  schemeId  String
+  createdAt DateTime @default(now())
+  user      Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  scheme    Scheme   @relation(fields: [schemeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, schemeId])
+}
+
+model Hospital {
+  id                        String                    @id @default(cuid())
+  name                      String
+  city                      String
+  state                     String?
+  address                   String?
+  latitude                  Float?
+  longitude                 Float?
+  speciality                String[]                  @default([])
+  emergency                 Boolean                   @default(false)
+  demo                      Boolean                   @default(false)
+  ramp                      Boolean?
+  elevator                  Boolean?
+  wheelchairEntrance        Boolean?
+  accessibleParking         Boolean?
+  accessibilitySource       String                    @default("osm")
+  accessibilityLastVerified DateTime?
+  staffWhatsapp             String?
+  staffUpdatedAt            DateTime?
+  createdAt                 DateTime                  @default(now())
+  updatedAt                 DateTime                  @updatedAt
+  admins                    Profile[]
+  bedInventory              BedInventory[]
+  bedRequests               BedRequest[]
+  bedAudits                 BedInventoryAudit[]
+  appointments              Appointment[]
+  invoices                  Invoice[]
+  accessibilityCorrections  AccessibilityCorrection[]
+  sosEvents                 SosEvent[]
+
+  @@unique([name, city])
+}
+
+model BedInventory {
+  id         String   @id @default(cuid())
+  hospitalId String
+  bedType    String
+  total      Int      @default(0)
+  available  Int      @default(0)
+  updatedAt  DateTime @updatedAt
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@unique([hospitalId, bedType])
+}
+
+model BedInventoryAudit {
+  id         String   @id @default(cuid())
+  hospitalId String
+  actorId    String
+  changes    Json
+  createdAt  DateTime @default(now())
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  actor      Profile  @relation("BedAuditActor", fields: [actorId], references: [userId], onDelete: Restrict)
+
+  @@index([hospitalId, createdAt])
+}
+
+model BedRequest {
+  id               String   @id @default(cuid())
+  userId           String
+  hospitalId       String
+  bedType          String
+  patientName      String
+  patientPhone     String
+  patientAge       Int?
+  patientGender    String?
+  whatsappPhone    String?
+  reason           String?
+  attendantName    String?
+  attendantPhone   String?
+  attachedReportId String?
+  whatsappConsent  Boolean  @default(false)
+  urgency          String   @default("routine")
+  status           String   @default("pending")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  user             Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  hospital         Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@index([hospitalId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model Doctor {
+  id                 String        @id @default(cuid())
+  userId             String?       @unique
+  name               String
+  speciality         String
+  languages          String[]      @default([])
+  fee                Decimal       @default(0)
+  registrationNumber String?
+  availabilitySlots  Json          @default("[]")
+  demo               Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  appointments       Appointment[]
+
+  @@unique([name, speciality])
+}
+
+model Appointment {
+  id          String    @id @default(cuid())
+  patientId   String
+  patientName String    @default("")
+  doctorId    String?
+  hospitalId  String?
+  startsAt    DateTime
+  mode        String    @default("video")
+  status      String    @default("booked")
+  roomName    String?
+  demo        Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  patient     Profile   @relation("AppointmentPatient", fields: [patientId], references: [userId], onDelete: Cascade)
+  doctor      Doctor?   @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  hospital    Hospital? @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+
+  @@index([patientId, startsAt])
+  @@index([doctorId, startsAt])
+}
+
+model Invoice {
+  id                 String                  @id @default(cuid())
+  billNumber         String                  @unique
+  patientId          String
+  hospitalId         String?
+  subtotal           Decimal                 @default(0)
+  tax                Decimal                 @default(0)
+  discount           Decimal                 @default(0)
+  total              Decimal                 @default(0)
+  paymentStatus      String                  @default("pending")
+  razorpayOrderId    String?                 @unique
+  razorpayPaymentId  String?
+  paidAt             DateTime?
+  paymentMethod      String?
+  billHash           String?
+  whatsappConsent    Boolean                 @default(false)
+  demo               Boolean                 @default(false)
+  createdAt          DateTime                @default(now())
+  patient            Profile                 @relation("InvoicePatient", fields: [patientId], references: [userId], onDelete: Cascade)
+  hospital           Hospital?               @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  items              InvoiceItem[]
+  verificationTokens BillVerificationToken[]
+  payments           Payment[]
+
+  @@index([patientId, createdAt])
+}
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  description String
+  quantity    Decimal  @default(1)
+  unitPrice   Decimal  @default(0)
+  taxRate     Decimal  @default(0)
+  createdAt   DateTime @default(now())
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model BillVerificationToken {
+  id        String    @id @default(cuid())
+  billId    String
+  ownerId   String
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+  invoice   Invoice   @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+}
+
+model Report {
+  id                     String             @id @default(cuid())
+  ownerId                String
+  patientName            String
+  patientReference       String?
+  reportType             String
+  reportDate             DateTime           @default(now())
+  doctorName             String?
+  notes                  String?
+  storagePath            String
+  mimeType               String
+  shareProtectionEnabled Boolean            @default(false)
+  sharePinSalt           String?
+  sharePinHash           String?
+  createdAt              DateTime           @default(now())
+  owner                  Profile            @relation(fields: [ownerId], references: [userId], onDelete: Cascade)
+  shareTokens            ReportShareToken[]
+
+  @@index([ownerId, patientReference])
+}
+
+model ReportShareToken {
+  id            String                 @id @default(cuid())
+  reportId      String
+  ownerId       String
+  tokenHash     String                 @unique
+  pinSalt       String?
+  pinHash       String?
+  expiresAt     DateTime?
+  revokedAt     DateTime?
+  viewCount     Int                    @default(0)
+  wrongAttempts Int                    @default(0)
+  lockedUntil   DateTime?
+  createdAt     DateTime               @default(now())
+  report        Report                 @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  owner         Profile                @relation("ShareOwner", fields: [ownerId], references: [userId], onDelete: Cascade)
+  views         ReportView[]
+  rateLimits    ReportShareRateLimit[]
+
+  @@index([ownerId, createdAt])
+}
+
+model ReportShareRateLimit {
+  shareTokenId String
+  minuteBucket DateTime
+  requestCount Int              @default(0)
+  shareToken   ReportShareToken @relation(fields: [shareTokenId], references: [id], onDelete: Cascade)
+
+  @@id([shareTokenId, minuteBucket])
+}
+
+model ReportView {
+  id                String           @id @default(cuid())
+  shareTokenId      String
+  viewedAt          DateTime         @default(now())
+  viewerFingerprint String?
+  shareToken        ReportShareToken @relation(fields: [shareTokenId], references: [id], onDelete: Cascade)
+
+  @@index([shareTokenId, viewedAt])
+}
+
+model AccessibilityCorrection {
+  id                 String    @id @default(cuid())
+  hospitalId         String
+  userId             String?
+  field              String
+  reportedValue      Boolean
+  ramp               String?
+  elevator           String?
+  wheelchairEntrance String?
+  accessibleParking  String?
+  photoUrl           String?
+  note               String?
+  status             String    @default("pending")
+  reviewedBy         String?
+  reviewedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  hospital           Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  @@index([hospitalId, status, createdAt])
+}
+
+model ServiceCatalog {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  descriptionEn String   @map("description_en")
+  descriptionHi String   @map("description_hi")
+  gstRate       Decimal  @default(0) @map("gst_rate")
+  category      String   @default("clinical")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("service_catalog")
+}
+
+model Payment {
+  id                String    @id @default(cuid())
+  invoiceId         String    @map("invoice_id")
+  razorpayOrderId   String?   @map("razorpay_order_id")
+  razorpayPaymentId String?   @unique @map("razorpay_payment_id")
+  status            String
+  amount            Decimal
+  currency          String    @default("INR")
+  method            String?
+  rawEvent          String?   @map("raw_event")
+  paidAt            DateTime? @map("paid_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  invoice           Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, createdAt])
+  @@map("payments")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  actorId    String?  @map("actor_id")
+  action     String
+  details    Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([entityType, entityId, createdAt])
+  @@map("audit_logs")
+}
+
+model MessageLog {
+  id            String   @id @default(cuid())
+  direction     String
+  provider      String
+  recipientMask String   @map("recipient_mask")
+  messageType   String   @map("message_type")
+  status        String
+  externalId    String?  @map("external_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("messages_log")
+}
+
+model EmergencyProfile {
+  userId            String   @id @map("user_id")
+  fullName          String   @default("") @map("full_name")
+  bloodGroup        String   @default("") @map("blood_group")
+  allergies         String   @default("")
+  conditions        String   @default("")
+  medicines         String   @default("")
+  preferredLanguage String   @default("en") @map("preferred_language")
+  cardEnabled       Boolean  @default(false) @map("card_enabled")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  profile           Profile  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@map("emergency_profiles")
+}
+
+model EmergencyContact {
+  id            String    @id @default(cuid())
+  userId        String    @map("user_id")
+  name          String
+  whatsappPhone String    @map("whatsapp_phone")
+  relation      String    @default("Family")
+  optInStatus   String    @default("pending") @map("opt_in_status")
+  optInSentAt   DateTime? @map("opt_in_sent_at")
+  optedInAt     DateTime? @map("opted_in_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  profile       Profile   @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([whatsappPhone])
+  @@map("emergency_contacts")
+}
+
+model SosEvent {
+  id                 String                 @id @default(cuid())
+  userId             String                 @map("user_id")
+  status             String                 @default("sent")
+  isDrill            Boolean                @default(false) @map("is_drill")
+  latitude           Float?
+  longitude          Float?
+  locationAccuracy   Float?                 @map("location_accuracy")
+  locationUpdatedAt  DateTime?              @map("location_updated_at")
+  addressText        String?                @map("address_text")
+  neededBedType      String                 @default("ICU") @map("needed_bed_type")
+  hospitalId         String?                @map("hospital_id")
+  trackingTokenHash  String?                @unique @map("tracking_token_hash")
+  trackingExpiresAt  DateTime?              @map("tracking_expires_at")
+  trackingRevokedAt  DateTime?              @map("tracking_revoked_at")
+  telegramMessageId  String?                @map("telegram_message_id")
+  telegramChatId     String?                @map("telegram_chat_id")
+  routeSummary       Json?                  @map("route_summary")
+  acknowledgedBy     String?                @map("acknowledged_by")
+  acknowledgedAt     DateTime?              @map("acknowledged_at")
+  resolvedAt         DateTime?              @map("resolved_at")
+  createdAt          DateTime               @default(now()) @map("created_at")
+  updatedAt          DateTime               @updatedAt @map("updated_at")
+  profile            Profile                @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  hospital           Hospital?              @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+  responderLocations SosResponderLocation[]
+
+  @@index([userId, createdAt])
+  @@map("sos_events")
+}
+
+model SosResponderLocation {
+  id             String   @id @default(cuid())
+  eventId        String   @map("event_id")
+  chatId         String?  @map("chat_id")
+  responderLabel String   @default("Responder") @map("responder_label")
+  latitude       Float
+  longitude      Float
+  accuracy       Float?
+  isLive         Boolean  @default(true) @map("is_live")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  event          SosEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, updatedAt])
+  @@map("sos_responder_locations")
+}
+
+model EmergencyCardToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime? @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  profile   Profile   @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("emergency_card_tokens")
+}
+
+model ReportBundleShareToken {
+  id            String    @id @default(cuid())
+  ownerId       String    @map("owner_id")
+  patientReference String? @map("patient_reference")
+  reportIds     String[]  @default([]) @map("report_ids")
+  tokenHash     String    @unique @map("token_hash")
+  pinSalt       String?   @map("pin_salt")
+  pinHash       String?   @map("pin_hash")
+  expiresAt     DateTime? @map("expires_at")
+  revokedAt     DateTime? @map("revoked_at")
+  viewCount     Int       @default(0) @map("view_count")
+  wrongAttempts Int       @default(0) @map("wrong_attempts")
+  lockedUntil   DateTime? @map("locked_until")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  owner         Profile   @relation(fields: [ownerId], references: [userId], onDelete: Cascade)
+
+  @@index([ownerId, createdAt])
+  @@index([ownerId, patientReference])
+  @@map("report_bundle_share_tokens")
+}
