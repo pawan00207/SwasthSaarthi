@@ -198,7 +198,7 @@ export function IssueHealthRecord() {
                         <div className="grid w-full items-center gap-4">
                           <div className="flex flex-col space-y-1.5">
                             <Label className="text-cyan-600">
-                              Patient's Name
+                              Patient&apos;s Name
                             </Label>
                             <Input
                               value={healthRecordData.patientName}
@@ -215,7 +215,7 @@ export function IssueHealthRecord() {
                           </div>
                           <div className="flex flex-col space-y-1.5">
                             <Label className="text-cyan-600">
-                              Patient's DID
+                              Patient&apos;s DID
                             </Label>
                             <Input
                               value={healthRecordData.patientDid}

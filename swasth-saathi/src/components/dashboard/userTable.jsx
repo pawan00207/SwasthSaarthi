@@ -49,6 +49,7 @@ import { fetchRecords } from "@/helpers/fetchRecords";
 import Link from "next/link";
 
 export function UserTable() {
+  const router = useRouter();
   const [sorting, setSorting] = useState([]);
   const [columnFilters, setColumnFilters] = useState([]);
   const [columnVisibility, setColumnVisibility] = useState({});
@@ -132,7 +133,6 @@ export function UserTable() {
       header: "",
       cell: ({ row }) => {
         const image = row.getValue("image");
-        const router = useRouter();
         return (
           <Dialog>
             <DialogTrigger asChild>
